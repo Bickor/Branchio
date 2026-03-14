@@ -63,11 +63,11 @@ export default function GraphView({ people, relationships, onEditPerson }: Graph
   const zoomPercent = Math.round(state.zoom * 100);
 
   return (
-    <div className="bg-white rounded-xl shadow-lg overflow-hidden relative">
+    <div className="bg-white rounded-xl shadow-lg overflow-hidden relative flex-1 flex flex-col">
       {/* Pannable canvas */}
       <div
         ref={containerRef}
-        className="w-full h-[70vh] cursor-grab active:cursor-grabbing touch-none select-none"
+        className="w-full flex-1 min-h-0 cursor-grab active:cursor-grabbing touch-none select-none"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

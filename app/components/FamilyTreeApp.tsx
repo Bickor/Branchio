@@ -22,57 +22,61 @@ export default function FamilyTreeApp() {
     deleteRelationship,
   } = useFamilyTree();
 
-  const [viewMode, setViewMode] = useState<'list' | 'graph'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'graph'>('graph');
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingPerson, setEditingPerson] = useState<Person | null>(null);
 
   const roots = getRootPeople(people, relationships);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-6">
-      <div className="max-w-4xl mx-auto">
-        {/* Header */}
-        <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Users className="text-blue-600" size={32} />
-              <h1 className="text-3xl font-bold text-gray-800">Family Tree</h1>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="flex bg-gray-100 rounded-lg p-1">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex flex-col">
+      {/* Header */}
+      <div className="px-6 pt-6 pb-3">
+        <div className={`${viewMode === 'list' ? 'max-w-4xl' : ''} mx-auto`}>
+          <div className="bg-white rounded-xl shadow-lg p-6">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <Users className="text-blue-600" size={32} />
+                <h1 className="text-3xl font-bold text-gray-800">Family Tree</h1>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="flex bg-gray-100 rounded-lg p-1">
+                  <button
+                    onClick={() => setViewMode('graph')}
+                    className={`flex items-center gap-2 px-3 py-2 rounded transition ${
+                      viewMode === 'graph'
+                        ? 'bg-white shadow text-blue-600'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    <GitBranch size={18} /> Graph
+                  </button>
+                  <button
+                    onClick={() => setViewMode('list')}
+                    className={`flex items-center gap-2 px-3 py-2 rounded transition ${
+                      viewMode === 'list'
+                        ? 'bg-white shadow text-blue-600'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    <List size={18} /> List
+                  </button>
+                </div>
                 <button
-                  onClick={() => setViewMode('list')}
-                  className={`flex items-center gap-2 px-3 py-2 rounded transition ${
-                    viewMode === 'list'
-                      ? 'bg-white shadow text-blue-600'
-                      : 'text-gray-600 hover:text-gray-900'
-                  }`}
+                  onClick={() => setShowAddModal(true)}
+                  className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
                 >
-                  <List size={18} /> List
-                </button>
-                <button
-                  onClick={() => setViewMode('graph')}
-                  className={`flex items-center gap-2 px-3 py-2 rounded transition ${
-                    viewMode === 'graph'
-                      ? 'bg-white shadow text-blue-600'
-                      : 'text-gray-600 hover:text-gray-900'
-                  }`}
-                >
-                  <GitBranch size={18} /> Graph
+                  <Plus size={20} /> Add Person
                 </button>
               </div>
-              <button
-                onClick={() => setShowAddModal(true)}
-                className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
-              >
-                <Plus size={20} /> Add Person
-              </button>
             </div>
           </div>
         </div>
+      </div>
 
-        {/* Tree display */}
-        <div className="space-y-4">
+      {/* Content */}
+      <div className={`flex-1 px-6 pb-6 ${viewMode === 'list' ? '' : 'flex flex-col'}`}>
+        <div className={`${viewMode === 'list' ? 'max-w-4xl mx-auto space-y-4' : 'flex-1 flex flex-col'}`}>
           {people.length === 0 ? (
             <div className="bg-white rounded-xl shadow-lg p-12 text-center">
               <Users className="mx-auto text-gray-400 mb-4" size={64} />
