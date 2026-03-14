@@ -11,9 +11,9 @@ import { Save, ChevronRight } from 'lucide-react';
 interface AddPersonModalProps {
   people: Person[];
   relationships: Relationship[];
-  onAddPerson: (form: PersonFormData) => string | null;
-  onAddRelationship: (personAId: string, form: RelFormData) => boolean;
-  onDeleteRelationship: (relId: string) => void;
+  onAddPerson: (form: PersonFormData) => Promise<string | null>;
+  onAddRelationship: (personAId: string, form: RelFormData) => Promise<boolean>;
+  onDeleteRelationship: (relId: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -30,8 +30,8 @@ export default function AddPersonModal({
   const [newPersonId, setNewPersonId] = useState<string | null>(null);
   const [relForm, setRelForm] = useState<RelFormData>(EMPTY_REL_FORM);
 
-  const handleAddSubmit = () => {
-    const id = onAddPerson(form);
+  const handleAddSubmit = async () => {
+    const id = await onAddPerson(form);
     if (id) {
       setNewPersonId(id);
       setActiveTab('relationships');
@@ -39,9 +39,9 @@ export default function AddPersonModal({
     }
   };
 
-  const handleAddRelSubmit = () => {
+  const handleAddRelSubmit = async () => {
     if (!newPersonId) return;
-    const success = onAddRelationship(newPersonId, relForm);
+    const success = await onAddRelationship(newPersonId, relForm);
     if (success) {
       setRelForm(EMPTY_REL_FORM);
     }

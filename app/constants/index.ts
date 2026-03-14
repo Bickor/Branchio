@@ -1,9 +1,6 @@
 import type { RelType, PersonFormData, RelFormData } from '@/app/types';
 import type { EdgeType } from '@/app/utils/graphLayout';
 
-export const PEOPLE_KEY = 'family-tree-data';
-export const RELS_KEY = 'family-tree-rels';
-
 export const EMPTY_PERSON_FORM: PersonFormData = {
   name: '',
   birthYear: '',

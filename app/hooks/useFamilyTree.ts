@@ -1,136 +1,175 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { Person, Relationship, PersonFormData, RelFormData } from '@/app/types';
-import { PEOPLE_KEY, RELS_KEY } from '@/app/constants';
-import { generateId } from '@/app/utils/ids';
+import { supabase } from '@/app/lib/supabase';
+import { personFromRow, relationshipFromRow } from '@/app/lib/mappers';
+import type { PersonRow, RelationshipRow } from '@/app/lib/mappers';
 import { validateParentRelationship } from '@/app/utils/treeHelpers';
-
-function loadFromStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) return JSON.parse(raw) as T;
-  } catch {
-    console.log('No existing data found for', key);
-  }
-  return fallback;
-}
+import { useToast } from '@/app/hooks/useToast';
 
 export function useFamilyTree() {
-  const [people, setPeople] = useState<Person[]>(() =>
-    loadFromStorage<Person[]>(PEOPLE_KEY, []),
-  );
-  const [relationships, setRelationships] = useState<Relationship[]>(() =>
-    loadFromStorage<Relationship[]>(RELS_KEY, []),
-  );
+  const [people, setPeople] = useState<Person[]>([]);
+  const [relationships, setRelationships] = useState<Relationship[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const { addToast } = useToast();
 
-  // ── Persistence ──────────────────────────────────────────────────────────
+  // ── Initial load ────────────────────────────────────────────────────────
 
-  const saveAll = useCallback(
-    (nextPeople: Person[], nextRels: Relationship[]) => {
-      try {
-        localStorage.setItem(PEOPLE_KEY, JSON.stringify(nextPeople));
-        localStorage.setItem(RELS_KEY, JSON.stringify(nextRels));
-      } catch (e) {
-        console.error('Error saving:', e);
+  useEffect(() => {
+    async function load() {
+      const [{ data: pRows, error: pErr }, { data: rRows, error: rErr }] =
+        await Promise.all([
+          supabase.from('people').select('*').order('created_at'),
+          supabase.from('relationships').select('*').order('created_at'),
+        ]);
+
+      if (pErr) {
+        console.error('Error loading people:', pErr);
+        setLoadError('Failed to load family data. Is Supabase running?');
       }
-    },
-    [],
-  );
+      if (rErr) {
+        console.error('Error loading relationships:', rErr);
+        if (!pErr) setLoadError('Failed to load relationships.');
+      }
 
-  // ── People CRUD ──────────────────────────────────────────────────────────
+      setPeople((pRows as PersonRow[] | null)?.map(personFromRow) ?? []);
+      setRelationships(
+        (rRows as RelationshipRow[] | null)?.map(relationshipFromRow) ?? [],
+      );
+      setLoading(false);
+    }
+    load();
+  }, []);
+
+  // ── People CRUD ─────────────────────────────────────────────────────────
 
   const addPerson = useCallback(
-    (form: PersonFormData): string | null => {
+    async (form: PersonFormData): Promise<string | null> => {
       if (!form.name.trim()) return null;
 
-      const newId = generateId();
-      const newPerson: Person = {
-        id: newId,
-        name: form.name,
-        birthYear: form.birthYear,
-        deathYear: form.deathYear,
-        notes: form.notes,
-      };
+      const { data, error } = await supabase
+        .from('people')
+        .insert({
+          name: form.name,
+          birth_year: form.birthYear,
+          death_year: form.deathYear,
+          notes: form.notes,
+        })
+        .select()
+        .single();
 
-      const nextPeople = [...people, newPerson];
-      setPeople(nextPeople);
-      saveAll(nextPeople, relationships);
-      return newId;
+      if (error || !data) {
+        console.error('Error adding person:', error);
+        addToast('error', 'Failed to add person. Please try again.');
+        return null;
+      }
+
+      const newPerson = personFromRow(data as PersonRow);
+      setPeople(prev => [...prev, newPerson]);
+      addToast('success', `Added ${newPerson.name}.`);
+      return newPerson.id;
     },
-    [people, relationships, saveAll],
+    [addToast],
   );
 
   const updatePerson = useCallback(
-    (personId: string, form: PersonFormData): Person | null => {
+    async (personId: string, form: PersonFormData): Promise<Person | null> => {
       if (!form.name.trim()) return null;
 
-      let updatedPerson: Person | null = null;
-      const nextPeople = people.map(p => {
-        if (p.id === personId) {
-          updatedPerson = {
-            ...p,
-            name: form.name,
-            birthYear: form.birthYear,
-            deathYear: form.deathYear,
-            notes: form.notes,
-          };
-          return updatedPerson;
-        }
-        return p;
-      });
+      const { data, error } = await supabase
+        .from('people')
+        .update({
+          name: form.name,
+          birth_year: form.birthYear,
+          death_year: form.deathYear,
+          notes: form.notes,
+        })
+        .eq('id', personId)
+        .select()
+        .single();
 
-      setPeople(nextPeople);
-      saveAll(nextPeople, relationships);
-      return updatedPerson;
+      if (error || !data) {
+        console.error('Error updating person:', error);
+        addToast('error', 'Failed to update person. Please try again.');
+        return null;
+      }
+
+      const updated = personFromRow(data as PersonRow);
+      setPeople(prev => prev.map(p => (p.id === personId ? updated : p)));
+      addToast('success', `Updated ${updated.name}.`);
+      return updated;
     },
-    [people, relationships, saveAll],
+    [addToast],
   );
 
-  const deletePerson = useCallback(
-    (personId: string) => {
-      const nextPeople = people.filter(p => p.id !== personId);
-      const nextRels = relationships.filter(
-        r => r.personAId !== personId && r.personBId !== personId,
-      );
-      setPeople(nextPeople);
-      setRelationships(nextRels);
-      saveAll(nextPeople, nextRels);
-    },
-    [people, relationships, saveAll],
-  );
+  const deletePerson = useCallback(async (personId: string): Promise<void> => {
+    const { error } = await supabase.from('people').delete().eq('id', personId);
 
-  // ── Relationship CRUD ────────────────────────────────────────────────────
+    if (error) {
+      console.error('Error deleting person:', error);
+      addToast('error', 'Failed to delete person. Please try again.');
+      return;
+    }
+
+    // CASCADE in DB removes relationships, update local state too
+    setPeople(prev => prev.filter(p => p.id !== personId));
+    setRelationships(prev =>
+      prev.filter(r => r.personAId !== personId && r.personBId !== personId),
+    );
+    addToast('success', 'Person deleted.');
+  }, [addToast]);
+
+  // ── Relationship CRUD ───────────────────────────────────────────────────
 
   const addRelationship = useCallback(
-    (personAId: string, form: RelFormData): boolean => {
+    async (personAId: string, form: RelFormData): Promise<boolean> => {
       if (!form.personBId) return false;
 
-      const error = validateParentRelationship(form.type, form.personBId, relationships);
+      // Validate locally first (reads current state)
+      const error = validateParentRelationship(
+        form.type,
+        form.personBId,
+        relationships,
+      );
       if (error) {
-        alert(error);
+        addToast('error', error);
         return false;
       }
 
-      const newRel: Relationship = {
-        id: generateId(),
-        personAId,
-        personBId: form.personBId,
-        type: form.type,
-        year: form.year,
-        notes: form.notes,
-      };
+      const { data, error: dbErr } = await supabase
+        .from('relationships')
+        .insert({
+          person_a_id: personAId,
+          person_b_id: form.personBId,
+          type: form.type,
+          year: form.year,
+          notes: form.notes,
+        })
+        .select()
+        .single();
 
-      const nextRels = [...relationships, newRel];
-      setRelationships(nextRels);
-      saveAll(people, nextRels);
+      if (dbErr || !data) {
+        console.error('Error adding relationship:', dbErr);
+        addToast('error', 'Failed to add relationship. Please try again.');
+        return false;
+      }
+
+      const newRel = relationshipFromRow(data as RelationshipRow);
+      setRelationships(prev => [...prev, newRel]);
+      addToast('success', 'Relationship added.');
       return true;
     },
-    [people, relationships, saveAll],
+    [relationships, addToast],
   );
 
   const updateRelationship = useCallback(
-    (relId: string, personAId: string, form: RelFormData): boolean => {
+    async (
+      relId: string,
+      personAId: string,
+      form: RelFormData,
+    ): Promise<boolean> => {
       if (!form.personBId) return false;
 
       const error = validateParentRelationship(
@@ -140,42 +179,61 @@ export function useFamilyTree() {
         relId,
       );
       if (error) {
-        alert(error);
+        addToast('error', error);
         return false;
       }
 
-      const nextRels = relationships.map(r =>
-        r.id === relId
-          ? {
-              ...r,
-              personAId,
-              personBId: form.personBId,
-              type: form.type,
-              year: form.year,
-              notes: form.notes,
-            }
-          : r,
-      );
+      const { data, error: dbErr } = await supabase
+        .from('relationships')
+        .update({
+          person_a_id: personAId,
+          person_b_id: form.personBId,
+          type: form.type,
+          year: form.year,
+          notes: form.notes,
+        })
+        .eq('id', relId)
+        .select()
+        .single();
 
-      setRelationships(nextRels);
-      saveAll(people, nextRels);
+      if (dbErr || !data) {
+        console.error('Error updating relationship:', dbErr);
+        addToast('error', 'Failed to update relationship. Please try again.');
+        return false;
+      }
+
+      const updated = relationshipFromRow(data as RelationshipRow);
+      setRelationships(prev => prev.map(r => (r.id === relId ? updated : r)));
+      addToast('success', 'Relationship updated.');
       return true;
     },
-    [people, relationships, saveAll],
+    [relationships, addToast],
   );
 
   const deleteRelationship = useCallback(
-    (relId: string) => {
-      const nextRels = relationships.filter(r => r.id !== relId);
-      setRelationships(nextRels);
-      saveAll(people, nextRels);
+    async (relId: string): Promise<void> => {
+      const { error } = await supabase
+        .from('relationships')
+        .delete()
+        .eq('id', relId);
+
+      if (error) {
+        console.error('Error deleting relationship:', error);
+        addToast('error', 'Failed to delete relationship. Please try again.');
+        return;
+      }
+
+      setRelationships(prev => prev.filter(r => r.id !== relId));
+      addToast('success', 'Relationship deleted.');
     },
-    [people, relationships, saveAll],
+    [addToast],
   );
 
   return {
     people,
     relationships,
+    loading,
+    loadError,
     addPerson,
     updatePerson,
     deletePerson,

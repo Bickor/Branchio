@@ -13,7 +13,7 @@ interface RelationshipListProps {
   /** Called to start editing a relationship. If omitted, edit buttons are hidden. */
   onEdit?: (rel: Relationship) => void;
   /** Called to delete a relationship. */
-  onDelete: (relId: string) => void;
+  onDelete: (relId: string) => void | Promise<void>;
 }
 
 export default function RelationshipList({

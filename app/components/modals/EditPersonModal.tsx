@@ -12,11 +12,11 @@ interface EditPersonModalProps {
   person: Person;
   people: Person[];
   relationships: Relationship[];
-  onUpdatePerson: (personId: string, form: PersonFormData) => Person | null;
-  onDeletePerson: (personId: string) => void;
-  onAddRelationship: (personAId: string, form: RelFormData) => boolean;
-  onUpdateRelationship: (relId: string, personAId: string, form: RelFormData) => boolean;
-  onDeleteRelationship: (relId: string) => void;
+  onUpdatePerson: (personId: string, form: PersonFormData) => Promise<Person | null>;
+  onDeletePerson: (personId: string) => Promise<void>;
+  onAddRelationship: (personAId: string, form: RelFormData) => Promise<boolean>;
+  onUpdateRelationship: (relId: string, personAId: string, form: RelFormData) => Promise<boolean>;
+  onDeleteRelationship: (relId: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -45,27 +45,27 @@ export default function EditPersonModal({
   const personRels = getPersonRelationships(currentPerson.id, relationships);
   const otherPeople = people.filter(p => p.id !== currentPerson.id);
 
-  const handleDetailsSubmit = () => {
-    const updated = onUpdatePerson(currentPerson.id, detailsForm);
+  const handleDetailsSubmit = async () => {
+    const updated = await onUpdatePerson(currentPerson.id, detailsForm);
     if (updated) {
       setCurrentPerson(updated);
     }
   };
 
-  const handleDeletePerson = () => {
+  const handleDeletePerson = async () => {
     if (!confirm(`Delete ${currentPerson.name}? Their relationships will also be removed.`)) {
       return;
     }
-    onDeletePerson(currentPerson.id);
+    await onDeletePerson(currentPerson.id);
     onClose();
   };
 
-  const handleRelSubmit = () => {
+  const handleRelSubmit = async () => {
     let success: boolean;
     if (editingRelId) {
-      success = onUpdateRelationship(editingRelId, currentPerson.id, relForm);
+      success = await onUpdateRelationship(editingRelId, currentPerson.id, relForm);
     } else {
-      success = onAddRelationship(currentPerson.id, relForm);
+      success = await onAddRelationship(currentPerson.id, relForm);
     }
     if (success) {
       setRelForm(EMPTY_REL_FORM);
@@ -85,8 +85,8 @@ export default function EditPersonModal({
     setEditingRelId(rel.id);
   };
 
-  const handleDeleteRel = (relId: string) => {
-    onDeleteRelationship(relId);
+  const handleDeleteRel = async (relId: string) => {
+    await onDeleteRelationship(relId);
     if (editingRelId === relId) {
       setRelForm(EMPTY_REL_FORM);
       setEditingRelId(null);

@@ -1,36 +1,120 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Branchio
 
-## Getting Started
+A family tree web application built with Next.js, React, and Supabase.
 
-First, run the development server:
+## Prerequisites
+
+- [Node.js](https://nodejs.org/) v18+
+- [Docker](https://www.docker.com/) (for local Supabase)
+- npm (comes with Node.js)
+
+## Quick Start
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run setup
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+This single command will:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Install npm dependencies
+2. Start the local Supabase stack via Docker (Postgres, Auth, REST API, Studio)
+3. Apply database migrations and seed sample data (9 people, 13 relationships)
+4. Start the Next.js dev server
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Once running:
 
-## Learn More
+- **App:** [http://localhost:3000](http://localhost:3000)
+- **Supabase Studio:** [http://127.0.0.1:54323](http://127.0.0.1:54323)
 
-To learn more about Next.js, take a look at the following resources:
+> First run pulls Docker images and takes a few minutes. Subsequent runs are fast.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Environment variables
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The setup script uses default local Supabase keys. If you need to customize, create `.env.local` in the project root:
 
-## Deploy on Vercel
+```bash
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<your anon key from `npx supabase status`>
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Project Structure
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+Branchio/
+├── app/
+│   ├── components/       # React components
+│   │   ├── graph/        # Graph visualization (GraphView, GraphNode, GraphLegend)
+│   │   └── modals/       # Modal dialogs (Add/Edit person, relationships)
+│   ├── hooks/            # React hooks (useFamilyTree, useCanvasPan)
+│   ├── lib/              # Supabase client + DB row mappers
+│   ├── types/            # TypeScript interfaces
+│   ├── utils/            # Layout algorithm, tree helpers, ID generation
+│   ├── constants/        # Relationship metadata, storage keys
+│   ├── page.tsx          # Entry point
+│   └── layout.tsx        # Root layout
+├── supabase/
+│   ├── config.toml       # Supabase local config
+│   ├── migrations/       # SQL migrations (schema)
+│   ├── seed.sql          # Sample data for development
+│   └── seed/             # JSON seed data (portable format)
+└── public/               # Static assets
+```
+
+## Useful Commands
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Start Next.js dev server |
+| `npm run build` | Production build |
+| `npx supabase start` | Start local Supabase stack |
+| `npx supabase stop` | Stop local Supabase stack |
+| `npx supabase db reset` | Reset DB, re-run migrations + seed |
+| `npx supabase status` | Show local Supabase URLs and keys |
+| `npx supabase migration new <name>` | Create a new migration file |
+
+## Supabase Studio
+
+When Supabase is running locally, you can access the Studio UI at:
+
+**[http://127.0.0.1:54323](http://127.0.0.1:54323)**
+
+This gives you a visual database editor, SQL editor, and API documentation — the same interface as Supabase cloud.
+
+## Database Schema
+
+### `people`
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | UUID (PK) | Auto-generated |
+| `name` | TEXT | Required, non-empty |
+| `birth_year` | TEXT | Birth year |
+| `death_year` | TEXT | Death year |
+| `notes` | TEXT | Free-text notes |
+| `created_at` | TIMESTAMPTZ | Auto-set |
+| `updated_at` | TIMESTAMPTZ | Auto-updated via trigger |
+
+### `relationships`
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | UUID (PK) | Auto-generated |
+| `person_a_id` | UUID (FK) | References `people.id`, cascades on delete |
+| `person_b_id` | UUID (FK) | References `people.id`, cascades on delete |
+| `type` | TEXT | One of: `married`, `divorced`, `adopted`, `sibling`, `partner`, `father`, `mother` |
+| `year` | TEXT | Year of the relationship event |
+| `notes` | TEXT | Free-text notes |
+| `created_at` | TIMESTAMPTZ | Auto-set |
+| `updated_at` | TIMESTAMPTZ | Auto-updated via trigger |
+
+**Constraints:**
+- Unique relationship per `(person_a_id, person_b_id, type)`
+- No self-relationships (`person_a_id != person_b_id`)
+- Foreign keys cascade on delete (deleting a person removes their relationships)
+
+## Tech Stack
+
+- **Next.js 16** + React 19 + TypeScript
+- **Tailwind CSS v4** for styling
+- **Supabase** (Postgres + PostgREST) for persistence
+- **Docker** for local Supabase stack

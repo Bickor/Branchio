@@ -63,7 +63,7 @@ export default function GraphView({ people, relationships, onEditPerson }: Graph
   const zoomPercent = Math.round(state.zoom * 100);
 
   return (
-    <div className="bg-white rounded-xl shadow-lg overflow-hidden relative flex-1 flex flex-col">
+    <div className="overflow-hidden relative w-full h-full flex flex-col">
       {/* Pannable canvas */}
       <div
         ref={containerRef}
@@ -149,7 +149,7 @@ export default function GraphView({ people, relationships, onEditPerson }: Graph
       </div>
 
       {/* Controls overlay */}
-      <div className="absolute bottom-14 right-4 flex flex-col gap-1 bg-white rounded-lg shadow-md border border-gray-200 p-1">
+      <div className="absolute bottom-3 right-3 flex flex-col gap-1 bg-white/80 backdrop-blur-sm rounded-lg shadow-md border border-gray-200 p-1">
         <button
           onClick={handleFitToView}
           className="p-2 text-gray-600 hover:bg-gray-100 hover:text-blue-600 rounded transition"
@@ -184,8 +184,8 @@ export default function GraphView({ people, relationships, onEditPerson }: Graph
         </button>
       </div>
 
-      {/* Legend - overlaid at bottom */}
-      <div className="absolute bottom-0 left-0 right-0 bg-white/90 backdrop-blur-sm border-t border-gray-100 px-4 py-2">
+      {/* Legend - overlaid at bottom-left */}
+      <div className="absolute bottom-3 left-3 bg-white/80 backdrop-blur-sm rounded-lg shadow-md border border-gray-200 px-3 py-2">
         <GraphLegend />
       </div>
     </div>
