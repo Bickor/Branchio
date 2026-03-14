@@ -41,7 +41,14 @@ export default function AddPersonModal({
 
   const handleAddRelSubmit = async () => {
     if (!newPersonId) return;
-    const success = await onAddRelationship(newPersonId, relForm);
+
+    // When inverse, the selected person is the actor (personA) and the new person is the target (personB)
+    const personAId = relForm.inverse ? relForm.personBId : newPersonId;
+    const adjustedForm: RelFormData = relForm.inverse
+      ? { ...relForm, personBId: newPersonId, inverse: false }
+      : relForm;
+
+    const success = await onAddRelationship(personAId, adjustedForm);
     if (success) {
       setRelForm(EMPTY_REL_FORM);
     }

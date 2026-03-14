@@ -161,6 +161,22 @@ export function computeGraphLayout(
         treeChildren[dep] = [];
       }
 
+      // If the dependent has a canonical parent (is someone's child), transfer
+      // that parent linkage to the representative so the couple unit is placed
+      // under the correct parent in the tree.
+      if (canonicalParent[dep] && !canonicalParent[rep]) {
+        const parentId = canonicalParent[dep];
+        canonicalParent[rep] = parentId;
+        // Replace the dep with rep in the parent's treeChildren
+        const parentKids = treeChildren[parentId];
+        const depIdx = parentKids.indexOf(dep);
+        if (depIdx !== -1) {
+          parentKids[depIdx] = rep;
+        } else if (!parentKids.includes(rep)) {
+          parentKids.push(rep);
+        }
+      }
+
       visited.add(p.id);
       visited.add(partnerId);
     } else {
@@ -193,6 +209,117 @@ export function computeGraphLayout(
           depthMap[childId] = depthMap[childRep];
         }
         bfsQueue.push(childRep);
+      }
+    }
+  }
+
+  // ── Propagate depth via sibling relationships ─────────────────────────
+  // A person connected only via sibling relationships (no parent) would
+  // otherwise end up at depth 0 (as a "floating root"). We need to:
+  // 1. Assign depth to unvisited nodes whose sibling already has a depth
+  // 2. Reassign "floating roots" (roots with no parent rels whose sibling
+  //    has a tree-derived depth) to match their sibling's depth
+
+  // Build a set of people who have at least one incoming parent relationship
+  const hasParentRel = new Set<string>();
+  for (const r of relationships) {
+    if (PARENT_REL_TYPES.has(r.type)) {
+      hasParentRel.add(r.personBId); // personB is the child
+    }
+  }
+
+  // A "floating root" is a representative that ended up as a root (depth 0)
+  // but neither them nor their partner have any incoming parent relationship.
+  // They're roots only because they lack parent data, not because they're
+  // truly at the top of the tree.
+  const repRootSet = new Set(repRoots);
+  const isFloatingRoot = (repId: string): boolean => {
+    if (!repRootSet.has(repId)) return false;
+    // Check if the rep or their partner have a parent relationship as child
+    if (hasParentRel.has(repId)) return false;
+    const partnerId = coupleOf.get(repId);
+    if (partnerId && hasParentRel.has(partnerId)) return false;
+    return true;
+  };
+
+  const siblingRels = relationships.filter(r => r.type === 'sibling');
+  let siblingChanged = true;
+  while (siblingChanged) {
+    siblingChanged = false;
+    for (const r of siblingRels) {
+      const aRep = representativeOf.get(r.personAId) ?? r.personAId;
+      const bRep = representativeOf.get(r.personBId) ?? r.personBId;
+      const aDepth = depthMap[aRep];
+      const bDepth = depthMap[bRep];
+
+      if (aDepth !== undefined && bDepth === undefined) {
+        depthMap[bRep] = aDepth;
+        siblingChanged = true;
+      } else if (bDepth !== undefined && aDepth === undefined) {
+        depthMap[aRep] = bDepth;
+        siblingChanged = true;
+      } else if (aDepth !== undefined && bDepth !== undefined && aDepth !== bDepth) {
+        // Both have depths but they differ. If one is a floating root,
+        // reassign it to match the other sibling's depth.
+        if (isFloatingRoot(aRep) && !isFloatingRoot(bRep)) {
+          depthMap[aRep] = bDepth;
+          siblingChanged = true;
+        } else if (isFloatingRoot(bRep) && !isFloatingRoot(aRep)) {
+          depthMap[bRep] = aDepth;
+          siblingChanged = true;
+        }
+      }
+    }
+  }
+
+  // Re-cascade depths for any reps whose depth was changed by sibling
+  // propagation — their subtree children need to be offset accordingly.
+  // Also "adopt" moved floating roots into their sibling's parent subtree
+  // so the placement algorithm positions them correctly.
+  const movedRoots = new Set<string>();
+  for (const repId of repRoots) {
+    if (depthMap[repId] !== 0) {
+      movedRoots.add(repId);
+    }
+  }
+
+  // For each moved root, find the sibling that caused the move and attach
+  // the root as a child of the sibling's parent in the tree.
+  for (const movedId of movedRoots) {
+    for (const r of siblingRels) {
+      const aRep = representativeOf.get(r.personAId) ?? r.personAId;
+      const bRep = representativeOf.get(r.personBId) ?? r.personBId;
+      let siblingRep: string | null = null;
+      if (aRep === movedId) siblingRep = bRep;
+      else if (bRep === movedId) siblingRep = aRep;
+      if (!siblingRep) continue;
+
+      // Find the sibling's canonical parent (in the tree)
+      const siblingParent = canonicalParent[siblingRep];
+      if (siblingParent && treeChildren[siblingParent]) {
+        // Adopt the moved root under the same parent
+        if (!treeChildren[siblingParent].includes(movedId)) {
+          treeChildren[siblingParent].push(movedId);
+        }
+        canonicalParent[movedId] = siblingParent;
+        break; // only need one adoption
+      }
+    }
+  }
+
+  // Remove moved roots from repRoots so they aren't placed independently
+  const finalRepRoots = repRoots.filter(id => !movedRoots.has(id));
+
+  // Cascade depths for moved roots' subtrees
+  const recascadeQueue: string[] = [...movedRoots];
+  while (recascadeQueue.length > 0) {
+    const id = recascadeQueue.shift()!;
+    for (const childId of treeChildren[id]) {
+      const childRep = representativeOf.get(childId) ?? childId;
+      const expectedDepth = depthMap[id] + 1;
+      if (depthMap[childRep] !== expectedDepth) {
+        depthMap[childRep] = expectedDepth;
+        recascadeQueue.push(childRep);
       }
     }
   }
@@ -296,7 +423,7 @@ export function computeGraphLayout(
 
   // Place all representative roots
   let cursor = PAD;
-  for (const rootId of repRoots) {
+  for (const rootId of finalRepRoots) {
     place(rootId, cursor, 0);
     cursor += subtreeWidth(rootId);
   }
@@ -335,7 +462,7 @@ export function computeGraphLayout(
   const svgHeight = (maxDepth + 1) * LEVEL_H + PAD + 60;
 
   // ── Compute edge paths ───────────────────────────────────────────────────
-  const edges = computeAllEdges(relationships, nodePositions, coupleOf, representativeOf);
+  const edges = computeAllEdges(relationships, nodePositions, coupleOf);
 
   return { nodePositions, edges, svgWidth, svgHeight };
 }
@@ -346,7 +473,6 @@ function computeAllEdges(
   relationships: Relationship[],
   nodePositions: Record<string, NodePosition>,
   coupleOf: Map<string, string>,
-  representativeOf: Map<string, string>,
 ): EdgePath[] {
   const edges: EdgePath[] = [];
 
@@ -383,23 +509,28 @@ function computeAllEdges(
     let isMergedCouple = false;
 
     if (partnerId && nodePositions[partnerId]) {
-      // Parent is in a couple — use the couple representative as the group key
-      const partnerPos = nodePositions[partnerId];
-      const repId = representativeOf.get(parentId) === parentId
-        ? parentId
-        : (representativeOf.get(partnerId) === partnerId ? partnerId : parentId);
-      groupKey = `couple-${[parentId, partnerId].sort().join('-')}`;
-      departX = (parentPos.x + partnerPos.x) / 2;
-      departY = (parentPos.y + partnerPos.y) / 2; // couple connector center
-
-      // Check if the partner also has a parent relationship to this same child
-      // (determines whether to label as merged "Parent" or individual)
+      // Parent is in a couple — check if the partner also has a parent
+      // relationship to this same child before deciding the departure point.
       const partnerAlsoParent = relationships.some(
         r => PARENT_REL_TYPES.has(r.type) && r.personAId === partnerId && r.personBId === childId,
       );
       isMergedCouple = partnerAlsoParent && rel.type !== 'adopted';
+
+      if (isMergedCouple) {
+        // Both parents connect to this child — depart from couple midpoint
+        const partnerPos = nodePositions[partnerId];
+        groupKey = `couple-${[parentId, partnerId].sort().join('-')}`;
+        departX = (parentPos.x + partnerPos.x) / 2;
+        departY = (parentPos.y + partnerPos.y) / 2; // couple connector center
+      } else {
+        // Only this parent connects to this child — depart from the parent's
+        // own node bottom center, not the couple midpoint
+        groupKey = `single-${parentId}`;
+        departX = parentPos.x;
+        departY = parentPos.y + NODE_H / 2; // bottom of node
+      }
     } else {
-      // Single parent — group key is just the parent ID
+      // Single parent (no couple) — group key is just the parent ID
       groupKey = `single-${parentId}`;
       departX = parentPos.x;
       departY = parentPos.y + NODE_H / 2; // bottom of node

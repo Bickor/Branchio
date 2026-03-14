@@ -62,10 +62,17 @@ export default function EditPersonModal({
 
   const handleRelSubmit = async () => {
     let success: boolean;
+
+    // When inverse, the selected person is the actor (personA) and the current person is the target (personB)
+    const personAId = relForm.inverse ? relForm.personBId : currentPerson.id;
+    const adjustedForm: RelFormData = relForm.inverse
+      ? { ...relForm, personBId: currentPerson.id, inverse: false }
+      : relForm;
+
     if (editingRelId) {
-      success = await onUpdateRelationship(editingRelId, currentPerson.id, relForm);
+      success = await onUpdateRelationship(editingRelId, personAId, adjustedForm);
     } else {
-      success = await onAddRelationship(currentPerson.id, relForm);
+      success = await onAddRelationship(personAId, adjustedForm);
     }
     if (success) {
       setRelForm(EMPTY_REL_FORM);
@@ -74,11 +81,15 @@ export default function EditPersonModal({
   };
 
   const startEditRel = (rel: Relationship) => {
-    const otherPersonId =
-      rel.personAId === currentPerson.id ? rel.personBId : rel.personAId;
+    // Determine if this relationship is stored with the current person as personA (normal)
+    // or personB (inverse — current person is the child/target).
+    const isPersonA = rel.personAId === currentPerson.id;
+    const otherPersonId = isPersonA ? rel.personBId : rel.personAId;
+
     setRelForm({
       personBId: otherPersonId,
       type: rel.type,
+      inverse: !isPersonA,
       year: rel.year,
       notes: rel.notes,
     });

@@ -1,6 +1,6 @@
 import React from 'react';
-import type { Person, RelType, RelFormData } from '@/app/types';
-import { REL_META, USER_REL_TYPES } from '@/app/constants';
+import type { Person, RelFormData } from '@/app/types';
+import { DIRECTED_REL_CHOICES } from '@/app/constants';
 import { Save } from 'lucide-react';
 
 interface RelationshipFormProps {
@@ -14,6 +14,11 @@ interface RelationshipFormProps {
   onCancelEdit?: () => void;
 }
 
+/** Build the composite key from a RelFormData. */
+function toKey(form: RelFormData): string {
+  return form.inverse ? `${form.type}:inverse` : form.type;
+}
+
 export default function RelationshipForm({
   form,
   onChange,
@@ -22,8 +27,14 @@ export default function RelationshipForm({
   isEditing = false,
   onCancelEdit,
 }: RelationshipFormProps) {
-  const isParentType =
-    form.type === 'adopted' || form.type === 'father' || form.type === 'mother';
+  const selectedChoice = DIRECTED_REL_CHOICES.find(c => c.key === toKey(form));
+  const targetLabel = selectedChoice?.targetLabel ?? 'With';
+
+  const handleTypeChange = (key: string) => {
+    const choice = DIRECTED_REL_CHOICES.find(c => c.key === key);
+    if (!choice) return;
+    onChange({ ...form, type: choice.relType, inverse: choice.inverse });
+  };
 
   return (
     <div className="border-t border-gray-100 pt-4">
@@ -34,20 +45,20 @@ export default function RelationshipForm({
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
           <select
-            value={form.type}
-            onChange={e => onChange({ ...form, type: e.target.value as RelType })}
+            value={toKey(form)}
+            onChange={e => handleTypeChange(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
-            {USER_REL_TYPES.map(type => (
-              <option key={type} value={type}>
-                {REL_META[type].label}
+            {DIRECTED_REL_CHOICES.map(choice => (
+              <option key={choice.key} value={choice.key}>
+                {choice.label}
               </option>
             ))}
           </select>
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            {isParentType ? 'Child' : 'With'}
+            {targetLabel}
           </label>
           <select
             value={form.personBId}
