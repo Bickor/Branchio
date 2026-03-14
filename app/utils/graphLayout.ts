@@ -5,162 +5,614 @@ export interface NodePosition {
   y: number;
 }
 
+/** Edge type for rendering — includes 'parent' as a merged father+mother visual type. */
+export type EdgeType = RelType | 'parent';
+
+export interface EdgePath {
+  relId: string;
+  path: string;
+  labelX: number;
+  labelY: number;
+  type: EdgeType;
+  /** If true, don't render a text label for this edge segment. */
+  hideLabel?: boolean;
+}
+
 export interface GraphLayoutResult {
   nodePositions: Record<string, NodePosition>;
+  edges: EdgePath[];
   svgWidth: number;
   svgHeight: number;
 }
 
-const NODE_SLOT = 220;
+// ── Constants ────────────────────────────────────────────────────────────────
+
+const NODE_W = 180;
+const NODE_H = 80;
+/** Horizontal gap between two nodes in a couple pair. */
+const COUPLE_GAP = 30;
+/** Width of a "couple unit" (two nodes + gap between them). */
+const COUPLE_UNIT_W = NODE_W * 2 + COUPLE_GAP;
+/** Minimum horizontal space allocated per leaf unit in the tree. */
+const NODE_SLOT = Math.max(COUPLE_UNIT_W + 40, 220);
+/** Vertical distance between generation rows. */
 const LEVEL_H = 170;
+/** Canvas padding. */
 const PAD = 60;
 
-/**
- * Compute a Reingold-Tilford-style tree layout for the family graph.
- *
- * Tree edges are father/mother/adopted relationships.
- * Returns positions for every person node plus the overall SVG dimensions.
- */
+const COUPLE_REL_TYPES = new Set<RelType>(['married', 'divorced', 'partner']);
+const PARENT_REL_TYPES = new Set<RelType>(['father', 'mother', 'adopted']);
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Find all couple-type relationships and return a map: personId -> partnerId. */
+function buildCoupleMap(
+  people: Person[],
+  relationships: Relationship[],
+): Map<string, string> {
+  const coupleOf = new Map<string, string>();
+  const personIds = new Set(people.map(p => p.id));
+
+  for (const r of relationships) {
+    if (!COUPLE_REL_TYPES.has(r.type)) continue;
+    if (!personIds.has(r.personAId) || !personIds.has(r.personBId)) continue;
+    // First couple relationship wins (a person can only be in one couple pair
+    // for layout purposes; additional marriages are still drawn as edges).
+    if (!coupleOf.has(r.personAId) && !coupleOf.has(r.personBId)) {
+      coupleOf.set(r.personAId, r.personBId);
+      coupleOf.set(r.personBId, r.personAId);
+    }
+  }
+  return coupleOf;
+}
+
+// ── Main layout ──────────────────────────────────────────────────────────────
+
 export function computeGraphLayout(
   people: Person[],
   relationships: Relationship[],
 ): GraphLayoutResult {
-  // Build parent -> children map (father/mother/adopted = tree edges)
-  const layoutChildren: Record<string, string[]> = {};
-  const layoutParent: Record<string, string> = {};
+  if (people.length === 0) {
+    return { nodePositions: {}, edges: [], svgWidth: 900, svgHeight: 300 };
+  }
+
+  const coupleOf = buildCoupleMap(people, relationships);
+
+  // ── Build tree structure ─────────────────────────────────────────────────
+  // For each child, pick ONE canonical parent for the tree.
+  // Prefer the parent who is in a couple pair so we can attach the child to
+  // the couple unit.
+  const canonicalParent: Record<string, string> = {};
+  const treeChildren: Record<string, string[]> = {};
 
   for (const p of people) {
-    layoutChildren[p.id] = [];
+    treeChildren[p.id] = [];
   }
 
   for (const r of relationships) {
-    if (r.type === 'father' || r.type === 'mother' || r.type === 'adopted') {
-      if (!layoutParent[r.personBId]) {
-        layoutParent[r.personBId] = r.personAId;
-        layoutChildren[r.personAId].push(r.personBId);
+    if (!PARENT_REL_TYPES.has(r.type)) continue;
+    const childId = r.personBId;
+    const parentId = r.personAId;
+    if (!treeChildren[parentId] || !treeChildren[childId]) continue;
+
+    if (!canonicalParent[childId]) {
+      canonicalParent[childId] = parentId;
+      treeChildren[parentId].push(childId);
+    } else {
+      // Child already has a canonical parent. If the current canonical parent
+      // is not in a couple with this new parent, and this new parent IS in a
+      // couple with the canonical parent, we keep as-is (child is already
+      // attached to the couple). But if the new parent has children of their
+      // own and the current canonical doesn't, switch.
+      // For simplicity: if the new parent is the couple partner of the
+      // canonical parent, skip (child already under the couple). Otherwise
+      // ignore the duplicate — the edge will still be drawn.
+      const existingParent = canonicalParent[childId];
+      if (coupleOf.get(existingParent) === parentId) {
+        // Already covered by couple — skip.
+      } else if (coupleOf.get(parentId) === existingParent) {
+        // Same couple, other direction — skip.
       }
+      // Otherwise: secondary parent edge will be drawn but child stays with
+      // the first canonical parent in the tree.
     }
   }
 
-  // Assign depth via BFS from roots
-  const depthMap: Record<string, number> = {};
-  const roots = people.filter(p => !layoutParent[p.id]);
-  const bfsQueue: string[] = roots.map(p => p.id);
+  // ── Determine "family unit" representatives ──────────────────────────────
+  // A family unit is either a couple pair or a single person. For tree layout
+  // purposes we pick one person per couple as the "representative" and the
+  // partner just tags along.
+  // The representative is the person who has children in the tree (or the
+  // first one alphabetically).
+  const representativeOf = new Map<string, string>(); // personId -> repId
+  const visited = new Set<string>();
 
-  for (const id of bfsQueue) {
+  for (const p of people) {
+    if (visited.has(p.id)) continue;
+    const partnerId = coupleOf.get(p.id);
+    if (partnerId && !visited.has(partnerId)) {
+      // Decide who is the representative: prefer the one with tree children.
+      const aHasKids = treeChildren[p.id].length > 0;
+      const bHasKids = treeChildren[partnerId].length > 0;
+      let rep: string;
+      let dep: string;
+      if (aHasKids && !bHasKids) {
+        rep = p.id;
+        dep = partnerId;
+      } else if (bHasKids && !aHasKids) {
+        rep = partnerId;
+        dep = p.id;
+      } else {
+        // Both have kids or neither does; pick the one listed first.
+        rep = p.id;
+        dep = partnerId;
+      }
+      representativeOf.set(rep, rep);
+      representativeOf.set(dep, rep);
+
+      // Move the dependent's tree children under the representative
+      if (treeChildren[dep].length > 0) {
+        for (const childId of treeChildren[dep]) {
+          if (!treeChildren[rep].includes(childId)) {
+            treeChildren[rep].push(childId);
+          }
+          canonicalParent[childId] = rep;
+        }
+        treeChildren[dep] = [];
+      }
+
+      visited.add(p.id);
+      visited.add(partnerId);
+    } else {
+      representativeOf.set(p.id, p.id);
+      visited.add(p.id);
+    }
+  }
+
+  // ── Assign depth (BFS from roots) ────────────────────────────────────────
+  // Only representatives participate in the tree; partners inherit their
+  // representative's depth.
+  const depthMap: Record<string, number> = {};
+  const repRoots = people
+    .filter(p => representativeOf.get(p.id) === p.id && !canonicalParent[p.id])
+    .map(p => p.id);
+
+  const bfsQueue: string[] = [...repRoots];
+  for (const id of repRoots) {
     depthMap[id] = 0;
   }
 
   let qi = 0;
   while (qi < bfsQueue.length) {
     const id = bfsQueue[qi++];
-    for (const childId of layoutChildren[id]) {
-      if (depthMap[childId] === undefined) {
-        depthMap[childId] = depthMap[id] + 1;
-        bfsQueue.push(childId);
+    for (const childId of treeChildren[id]) {
+      const childRep = representativeOf.get(childId) ?? childId;
+      if (depthMap[childRep] === undefined) {
+        depthMap[childRep] = depthMap[id] + 1;
+        if (childRep !== childId) {
+          depthMap[childId] = depthMap[childRep];
+        }
+        bfsQueue.push(childRep);
       }
     }
   }
 
-  // Assign depth 0 to any orphaned nodes
+  // Assign depth to partners and any orphans
   for (const p of people) {
+    const rep = representativeOf.get(p.id) ?? p.id;
     if (depthMap[p.id] === undefined) {
-      depthMap[p.id] = 0;
+      if (depthMap[rep] !== undefined) {
+        depthMap[p.id] = depthMap[rep];
+      } else {
+        depthMap[p.id] = 0;
+        depthMap[rep] = 0;
+      }
     }
   }
 
-  // Recursive layout
+  // ── Recursive subtree width + placement ──────────────────────────────────
   const nodePositions: Record<string, NodePosition> = {};
 
+  // For layout, work with representative IDs only.
+  const isCouple = (id: string): boolean => {
+    const partnerId = coupleOf.get(id);
+    return partnerId !== undefined && representativeOf.get(partnerId) === id;
+  };
+
+  // Width of a family unit at the leaf level.
+  const unitSlot = (id: string): number => {
+    return isCouple(id) ? Math.max(NODE_SLOT, COUPLE_UNIT_W + 40) : NODE_SLOT;
+  };
+
   const subtreeWidth = (id: string): number => {
-    const children = layoutChildren[id];
-    if (children.length === 0) return NODE_SLOT;
-    return children.reduce((sum, cid) => sum + subtreeWidth(cid), 0);
+    const kids = treeChildren[id];
+    if (kids.length === 0) return unitSlot(id);
+    let total = 0;
+    for (const cid of kids) {
+      const cRep = representativeOf.get(cid) ?? cid;
+      total += subtreeWidth(cRep);
+    }
+    return Math.max(total, unitSlot(id));
   };
 
   const place = (id: string, left: number, depth: number) => {
-    const children = layoutChildren[id];
     const y = PAD + depth * LEVEL_H;
+    const kids = treeChildren[id];
+    const couple = isCouple(id);
+    const partnerId = couple ? coupleOf.get(id)! : null;
 
-    if (children.length === 0) {
-      nodePositions[id] = { x: left + NODE_SLOT / 2, y };
+    if (kids.length === 0) {
+      const centerX = left + unitSlot(id) / 2;
+      if (couple && partnerId) {
+        // Place the pair side by side
+        nodePositions[id] = { x: centerX - (NODE_W + COUPLE_GAP) / 2, y };
+        nodePositions[partnerId] = { x: centerX + (NODE_W + COUPLE_GAP) / 2, y };
+      } else {
+        nodePositions[id] = { x: centerX, y };
+      }
       return;
     }
 
+    // Place children first
     let cursor = left;
-    for (const childId of children) {
-      place(childId, cursor, depth + 1);
-      cursor += subtreeWidth(childId);
+    const childReps: string[] = [];
+    for (const cid of kids) {
+      const cRep = representativeOf.get(cid) ?? cid;
+      if (!childReps.includes(cRep)) {
+        place(cRep, cursor, depth + 1);
+        cursor += subtreeWidth(cRep);
+        childReps.push(cRep);
+      }
     }
 
-    const firstChildX = nodePositions[children[0]].x;
-    const lastChildX = nodePositions[children[children.length - 1]].x;
-    nodePositions[id] = { x: (firstChildX + lastChildX) / 2, y };
+    // Center the parent (or couple) above the children
+    const firstChildRep = childReps[0];
+    const lastChildRep = childReps[childReps.length - 1];
+
+    // Get the center range of the first and last child units
+    const firstCenter = getUnitCenter(firstChildRep);
+    const lastCenter = getUnitCenter(lastChildRep);
+    const centerX = (firstCenter + lastCenter) / 2;
+
+    if (couple && partnerId) {
+      nodePositions[id] = { x: centerX - (NODE_W + COUPLE_GAP) / 2, y };
+      nodePositions[partnerId] = { x: centerX + (NODE_W + COUPLE_GAP) / 2, y };
+    } else {
+      nodePositions[id] = { x: centerX, y };
+    }
   };
 
-  let cursor = PAD;
-  for (const root of roots) {
-    place(root.id, cursor, 0);
-    cursor += subtreeWidth(root.id);
+  /** Get the X center of a placed unit (couple midpoint or single node). */
+  function getUnitCenter(repId: string): number {
+    const pos = nodePositions[repId];
+    if (!pos) return 0;
+    const partnerId = coupleOf.get(repId);
+    if (partnerId && representativeOf.get(partnerId) === repId) {
+      const pPos = nodePositions[partnerId];
+      if (pPos) return (pos.x + pPos.x) / 2;
+    }
+    return pos.x;
   }
 
-  // Place isolated nodes (no parent/child relationships at all)
+  // Place all representative roots
+  let cursor = PAD;
+  for (const rootId of repRoots) {
+    place(rootId, cursor, 0);
+    cursor += subtreeWidth(rootId);
+  }
+
+  // Place any remaining unplaced nodes (isolated, no tree relationships)
   for (const p of people) {
-    if (!nodePositions[p.id]) {
-      nodePositions[p.id] = { x: cursor + NODE_SLOT / 2, y: PAD };
-      cursor += NODE_SLOT;
+    if (nodePositions[p.id]) continue;
+    const rep = representativeOf.get(p.id) ?? p.id;
+    if (nodePositions[rep] && rep !== p.id) {
+      // This is a partner whose representative is already placed but they
+      // weren't placed (shouldn't happen, but handle gracefully).
+      const repPos = nodePositions[rep];
+      nodePositions[p.id] = { x: repPos.x + NODE_W + COUPLE_GAP, y: repPos.y };
+    } else if (!nodePositions[p.id]) {
+      const couple = isCouple(p.id);
+      const partnerId = couple ? coupleOf.get(p.id)! : null;
+      if (couple && partnerId) {
+        const cx = cursor + unitSlot(p.id) / 2;
+        nodePositions[p.id] = { x: cx - (NODE_W + COUPLE_GAP) / 2, y: PAD };
+        if (!nodePositions[partnerId]) {
+          nodePositions[partnerId] = { x: cx + (NODE_W + COUPLE_GAP) / 2, y: PAD };
+        }
+        cursor += unitSlot(p.id);
+      } else {
+        nodePositions[p.id] = { x: cursor + NODE_SLOT / 2, y: PAD };
+        cursor += NODE_SLOT;
+      }
     }
   }
 
-  // Compute SVG dimensions
-  const maxDepth =
-    people.length > 0 ? Math.max(0, ...people.map(p => depthMap[p.id] ?? 0)) : 0;
-  const allX = Object.values(nodePositions).map(p => p.x);
-  const svgWidth = Math.max(900, (allX.length > 0 ? Math.max(...allX) : 0) + PAD + 100);
+  // ── Compute SVG dimensions ───────────────────────────────────────────────
+  const allPos = Object.values(nodePositions);
+  const maxDepth = Math.max(0, ...Object.values(depthMap));
+  const maxX = allPos.length > 0 ? Math.max(...allPos.map(p => p.x)) : 0;
+  const svgWidth = Math.max(900, maxX + PAD + NODE_W);
   const svgHeight = (maxDepth + 1) * LEVEL_H + PAD + 60;
 
-  return { nodePositions, svgWidth, svgHeight };
+  // ── Compute edge paths ───────────────────────────────────────────────────
+  const edges = computeAllEdges(relationships, nodePositions, coupleOf, representativeOf);
+
+  return { nodePositions, edges, svgWidth, svgHeight };
 }
 
-/**
- * Build an SVG path string for a relationship edge.
- */
-export function computeEdgePath(
-  rel: Relationship,
+// ── Edge routing ─────────────────────────────────────────────────────────────
+
+function computeAllEdges(
+  relationships: Relationship[],
   nodePositions: Record<string, NodePosition>,
-): string {
-  const A = nodePositions[rel.personAId];
-  const B = nodePositions[rel.personBId];
-  if (!A || !B) return '';
+  coupleOf: Map<string, string>,
+  representativeOf: Map<string, string>,
+): EdgePath[] {
+  const edges: EdgePath[] = [];
 
-  const parentEdgeTypes = new Set<RelType>(['father', 'mother', 'adopted']);
+  // ── Group parent-child edges by "departure unit" ──────────────────────
+  // A departure unit is either a couple pair or a single parent. All children
+  // sharing the same departure unit get drawn as one fan-out (vertical stem →
+  // horizontal bus → vertical drops to each child).
 
-  if (parentEdgeTypes.has(rel.type)) {
-    // Smooth cubic bezier: bottom of parent -> top of child
-    const cy = (A.y + B.y) / 2;
-    return `M ${A.x} ${A.y + 40} C ${A.x} ${cy} ${B.x} ${cy} ${B.x} ${B.y - 40}`;
+  // Key: canonical departure key (e.g. "coupleRepId" or "singleParentId")
+  // Value: { departX, departY, childPositions, relIds, edgeType }
+  interface FanOutGroup {
+    departX: number;
+    departY: number;
+    children: { id: string; x: number; topY: number }[];
+    relIds: string[];
+    edgeType: EdgeType;
+  }
+  const fanOutGroups = new Map<string, FanOutGroup>();
+  const parentEdgeRelIds = new Set<string>(); // all parent rels handled by fan-out
+
+  for (const rel of relationships) {
+    if (!PARENT_REL_TYPES.has(rel.type)) continue;
+    const parentId = rel.personAId;
+    const childId = rel.personBId;
+    const parentPos = nodePositions[parentId];
+    const childPos = nodePositions[childId];
+    if (!parentPos || !childPos) continue;
+
+    // Determine the departure unit key and position
+    const partnerId = coupleOf.get(parentId);
+    let groupKey: string;
+    let departX: number;
+    let departY: number;
+    let isMergedCouple = false;
+
+    if (partnerId && nodePositions[partnerId]) {
+      // Parent is in a couple — use the couple representative as the group key
+      const partnerPos = nodePositions[partnerId];
+      const repId = representativeOf.get(parentId) === parentId
+        ? parentId
+        : (representativeOf.get(partnerId) === partnerId ? partnerId : parentId);
+      groupKey = `couple-${[parentId, partnerId].sort().join('-')}`;
+      departX = (parentPos.x + partnerPos.x) / 2;
+      departY = (parentPos.y + partnerPos.y) / 2; // couple connector center
+
+      // Check if the partner also has a parent relationship to this same child
+      // (determines whether to label as merged "Parent" or individual)
+      const partnerAlsoParent = relationships.some(
+        r => PARENT_REL_TYPES.has(r.type) && r.personAId === partnerId && r.personBId === childId,
+      );
+      isMergedCouple = partnerAlsoParent && rel.type !== 'adopted';
+    } else {
+      // Single parent — group key is just the parent ID
+      groupKey = `single-${parentId}`;
+      departX = parentPos.x;
+      departY = parentPos.y + NODE_H / 2; // bottom of node
+    }
+
+    if (!fanOutGroups.has(groupKey)) {
+      fanOutGroups.set(groupKey, {
+        departX,
+        departY,
+        children: [],
+        relIds: [],
+        edgeType: isMergedCouple ? 'parent' : rel.type,
+      });
+    }
+
+    const group = fanOutGroups.get(groupKey)!;
+
+    // Only add each child once per group (avoid duplicates when both parents
+    // in a couple have separate relationships to the same child)
+    if (!group.children.some(c => c.id === childId)) {
+      group.children.push({
+        id: childId,
+        x: childPos.x,
+        topY: childPos.y - NODE_H / 2,
+      });
+    }
+    group.relIds.push(rel.id);
+    parentEdgeRelIds.add(rel.id);
+
+    // If both parents in a couple connect to this child, mark as merged
+    if (isMergedCouple && group.edgeType !== 'parent') {
+      group.edgeType = 'parent';
+    }
   }
 
-  // Horizontal relationship: gentle arc above the nodes
-  const [L, R] = A.x <= B.x ? [A, B] : [B, A];
-  const arcY = Math.min(L.y, R.y) - 30;
-  return `M ${L.x + 90} ${L.y} Q ${(L.x + R.x) / 2} ${arcY} ${R.x - 90} ${R.y}`;
+  // ── Emit fan-out edges for each parent group ──────────────────────────
+  for (const [, group] of fanOutGroups) {
+    const fanEdges = computeFanOutEdges(group.departX, group.departY, group.children, group.relIds, group.edgeType);
+    edges.push(...fanEdges);
+  }
+
+  // ── Process non-parent relationships ──────────────────────────────────
+  for (const rel of relationships) {
+    if (parentEdgeRelIds.has(rel.id)) continue; // handled by fan-out
+
+    const A = nodePositions[rel.personAId];
+    const B = nodePositions[rel.personBId];
+    if (!A || !B) continue;
+
+    if (COUPLE_REL_TYPES.has(rel.type)) {
+      const edge = computeCoupleEdge(rel, A, B);
+      if (edge) edges.push(edge);
+    } else {
+      // Sibling or other: arc above the nodes
+      const edge = computeSiblingEdge(rel, A, B);
+      if (edge) edges.push(edge);
+    }
+  }
+
+  return edges;
 }
 
-/**
- * Determine the Y position for an edge label.
- */
-export function computeEdgeLabelY(
+// ── Fan-out parent edge pattern ──────────────────────────────────────────────
+//
+// The classic family tree pattern:
+//   1. Vertical stem from departure point down to bus Y
+//   2. Horizontal bus spanning from leftmost child X to rightmost child X
+//   3. Vertical drops from bus to each child's top
+//
+// For a single child directly below, this simplifies to a straight vertical line.
+
+function computeFanOutEdges(
+  departX: number,
+  departY: number,
+  children: { id: string; x: number; topY: number }[],
+  relIds: string[],
+  edgeType: EdgeType,
+): EdgePath[] {
+  if (children.length === 0) return [];
+
+  // Sort children left to right
+  const sorted = [...children].sort((a, b) => a.x - b.x);
+  const childTopY = sorted[0].topY; // assume all children at same Y level
+
+  // Bus Y: halfway between departure and child top
+  const busY = departY + (childTopY - departY) / 2;
+
+  const r = 10; // corner radius
+
+  if (sorted.length === 1) {
+    // Single child: straight vertical (or L-shaped if offset)
+    const child = sorted[0];
+    const relId = relIds[0] ?? `fanout-${child.id}`;
+    let path: string;
+    let labelX: number;
+    let labelY: number;
+
+    if (Math.abs(departX - child.x) < 2) {
+      // Straight vertical
+      path = `M ${departX} ${departY} L ${child.x} ${child.topY}`;
+      labelX = departX + 15;
+      labelY = (departY + child.topY) / 2;
+    } else {
+      // L-shaped with rounded corner
+      const dir = child.x > departX ? 1 : -1;
+      path = [
+        `M ${departX} ${departY}`,
+        `L ${departX} ${busY - r}`,
+        `Q ${departX} ${busY} ${departX + dir * r} ${busY}`,
+        `L ${child.x - dir * r} ${busY}`,
+        `Q ${child.x} ${busY} ${child.x} ${busY + r}`,
+        `L ${child.x} ${child.topY}`,
+      ].join(' ');
+      labelX = (departX + child.x) / 2;
+      labelY = busY - 6;
+    }
+
+    return [{ relId, path, labelX, labelY, type: edgeType }];
+  }
+
+  // Multiple children: fan-out pattern
+  const leftX = sorted[0].x;
+  const rightX = sorted[sorted.length - 1].x;
+
+  // The stem goes from departX down to busY. If departX is outside the
+  // [leftX, rightX] range, clamp it so the bus doesn't overshoot.
+  const clampedDepartX = Math.max(leftX, Math.min(departX, rightX));
+
+  const paths: EdgePath[] = [];
+
+  // Stem + bus as one combined edge
+  const stemAndBus: string[] = [];
+
+  // Vertical stem from departure to bus
+  if (Math.abs(departX - clampedDepartX) < 2) {
+    // Departure is within the children range — simple vertical drop to bus
+    stemAndBus.push(`M ${departX} ${departY}`);
+    stemAndBus.push(`L ${departX} ${busY}`);
+  } else {
+    // Departure is outside children range — route with a corner
+    const dir = clampedDepartX > departX ? 1 : -1;
+    stemAndBus.push(`M ${departX} ${departY}`);
+    stemAndBus.push(`L ${departX} ${busY - r}`);
+    stemAndBus.push(`Q ${departX} ${busY} ${departX + dir * r} ${busY}`);
+    stemAndBus.push(`L ${clampedDepartX} ${busY}`);
+  }
+
+  // Horizontal bus: left to right
+  stemAndBus.push(`M ${leftX} ${busY} L ${rightX} ${busY}`);
+
+  const busPath = stemAndBus.join(' ');
+  const busLabelX = (leftX + rightX) / 2;
+  const busLabelY = busY - 6;
+  const busRelId = relIds[0] ?? 'fanout-bus';
+
+  paths.push({
+    relId: busRelId,
+    path: busPath,
+    labelX: busLabelX,
+    labelY: busLabelY,
+    type: edgeType,
+  });
+
+  // Vertical drops from bus to each child
+  for (let i = 0; i < sorted.length; i++) {
+    const child = sorted[i];
+    const dropPath = `M ${child.x} ${busY} L ${child.x} ${child.topY}`;
+    const dropRelId = relIds[i + 1] ?? `fanout-drop-${child.id}`;
+
+    paths.push({
+      relId: dropRelId,
+      path: dropPath,
+      labelX: child.x,
+      labelY: busY - 6,
+      type: edgeType,
+      hideLabel: true,
+    });
+  }
+
+  return paths;
+}
+
+function computeCoupleEdge(
   rel: Relationship,
-  nodePositions: Record<string, NodePosition>,
-): number {
-  const A = nodePositions[rel.personAId];
-  const B = nodePositions[rel.personBId];
-  if (!A || !B) return 0;
+  A: NodePosition,
+  B: NodePosition,
+): EdgePath {
+  const [L, R] = A.x <= B.x ? [A, B] : [B, A];
+  const lRight = L.x + NODE_W / 2;
+  const rLeft = R.x - NODE_W / 2;
 
-  const parentEdgeTypes = new Set<RelType>(['father', 'mother', 'adopted']);
+  // Same row: simple horizontal connector at the vertical center of both nodes
+  const y = (L.y + R.y) / 2;
+  const path = `M ${lRight} ${y} L ${rLeft} ${y}`;
+  const labelX = (lRight + rLeft) / 2;
+  const labelY = y - 8;
 
-  return parentEdgeTypes.has(rel.type)
-    ? (A.y + B.y) / 2 - 6
-    : Math.min(A.y, B.y) - 36;
+  return { relId: rel.id, path, labelX, labelY, type: rel.type };
+}
+
+function computeSiblingEdge(
+  rel: Relationship,
+  A: NodePosition,
+  B: NodePosition,
+): EdgePath {
+  const [L, R] = A.x <= B.x ? [A, B] : [B, A];
+  const lRight = L.x + NODE_W / 2;
+  const rLeft = R.x - NODE_W / 2;
+  const arcY = Math.min(L.y, R.y) - NODE_H / 2 - 20;
+
+  const path = `M ${lRight} ${L.y} Q ${(L.x + R.x) / 2} ${arcY} ${rLeft} ${R.y}`;
+  const labelX = (L.x + R.x) / 2;
+  const labelY = arcY - 6;
+
+  return { relId: rel.id, path, labelX, labelY, type: rel.type };
 }

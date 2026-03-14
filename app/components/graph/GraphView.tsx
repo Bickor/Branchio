@@ -3,7 +3,7 @@
 import React, { useEffect, useCallback } from 'react';
 import type { Person, Relationship } from '@/app/types';
 import { REL_META } from '@/app/constants';
-import { computeGraphLayout, computeEdgePath, computeEdgeLabelY } from '@/app/utils/graphLayout';
+import { computeGraphLayout } from '@/app/utils/graphLayout';
 import { useCanvasPan } from '@/app/hooks/useCanvasPan';
 import GraphNode from './GraphNode';
 import GraphLegend from './GraphLegend';
@@ -16,7 +16,7 @@ interface GraphViewProps {
 }
 
 export default function GraphView({ people, relationships, onEditPerson }: GraphViewProps) {
-  const { nodePositions, svgWidth, svgHeight } = computeGraphLayout(people, relationships);
+  const { nodePositions, edges, svgWidth, svgHeight } = computeGraphLayout(people, relationships);
 
   const {
     state,
@@ -99,40 +99,34 @@ export default function GraphView({ people, relationships, onEditPerson }: Graph
           />
 
           {/* Edges */}
-          {relationships.map(rel => {
-            const path = computeEdgePath(rel, nodePositions);
-            if (!path) return null;
-
-            const A = nodePositions[rel.personAId];
-            const B = nodePositions[rel.personBId];
-            if (!A || !B) return null;
-
-            const meta = REL_META[rel.type];
-            const labelX = (A.x + B.x) / 2;
-            const labelY = computeEdgeLabelY(rel, nodePositions);
+          {edges.map(edge => {
+            const meta = REL_META[edge.type];
+            const rel = relationships.find(r => r.id === edge.relId);
 
             return (
-              <g key={`rel-${rel.id}`}>
+              <g key={`rel-${edge.relId}`}>
                 <path
-                  d={path}
+                  d={edge.path}
                   fill="none"
                   stroke={meta.color}
                   strokeWidth="2"
                   strokeDasharray={meta.dash === 'none' ? undefined : meta.dash}
                   opacity="0.85"
                 />
-                <text
-                  x={labelX}
-                  y={labelY}
-                  textAnchor="middle"
-                  fontSize="10"
-                  fill={meta.color}
-                  fontWeight="600"
-                  style={{ pointerEvents: 'none' }}
-                >
-                  {meta.label}
-                  {rel.year ? ` (${rel.year})` : ''}
-                </text>
+                {!edge.hideLabel && (
+                  <text
+                    x={edge.labelX}
+                    y={edge.labelY}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fill={meta.color}
+                    fontWeight="600"
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    {meta.label}
+                    {rel?.year ? ` (${rel.year})` : ''}
+                  </text>
+                )}
               </g>
             );
           })}

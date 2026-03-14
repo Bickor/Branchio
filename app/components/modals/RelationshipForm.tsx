@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Person, RelType, RelFormData } from '@/app/types';
-import { REL_META } from '@/app/constants';
+import { REL_META, USER_REL_TYPES } from '@/app/constants';
 import { Save } from 'lucide-react';
 
 interface RelationshipFormProps {
@@ -38,13 +38,11 @@ export default function RelationshipForm({
             onChange={e => onChange({ ...form, type: e.target.value as RelType })}
             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
-            {(Object.entries(REL_META) as [RelType, (typeof REL_META)[RelType]][]).map(
-              ([type, meta]) => (
-                <option key={type} value={type}>
-                  {meta.label}
-                </option>
-              ),
-            )}
+            {USER_REL_TYPES.map(type => (
+              <option key={type} value={type}>
+                {REL_META[type].label}
+              </option>
+            ))}
           </select>
         </div>
         <div>
