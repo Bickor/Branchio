@@ -28,7 +28,7 @@ export default function RelationshipList({
 
   return (
     <div className="space-y-2">
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">
+      <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">
         Relationships
       </p>
       {relationships.map(rel => {
@@ -42,7 +42,9 @@ export default function RelationshipList({
           <div
             key={rel.id}
             className={`flex items-center justify-between px-3 py-2 rounded-lg border ${
-              isEditing ? 'border-blue-300 bg-blue-50' : 'border-gray-100 bg-gray-50'
+              isEditing
+                ? 'border-blue-300 dark:border-blue-600 bg-blue-50 dark:bg-blue-900/30'
+                : 'border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-700/50'
             }`}
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -50,11 +52,11 @@ export default function RelationshipList({
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: meta.color }}
               />
-              <span className="text-sm text-gray-700 truncate">
+              <span className="text-sm text-gray-700 dark:text-gray-300 truncate">
                 <span className="font-medium">{roleLabel}</span>{' '}
                 {getName(otherId, people)}
                 {rel.year && (
-                  <span className="text-gray-400 ml-1">({rel.year})</span>
+                  <span className="text-gray-400 dark:text-gray-500 ml-1">({rel.year})</span>
                 )}
               </span>
             </div>
@@ -62,7 +64,7 @@ export default function RelationshipList({
               {onEdit && (
                 <button
                   onClick={() => onEdit(rel)}
-                  className="p-1.5 text-blue-500 hover:bg-blue-100 rounded"
+                  className="p-1.5 text-blue-500 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded"
                   title="Edit"
                 >
                   <Edit2 size={13} />
@@ -70,7 +72,7 @@ export default function RelationshipList({
               )}
               <button
                 onClick={() => onDelete(rel.id)}
-                className="p-1.5 text-red-500 hover:bg-red-100 rounded"
+                className="p-1.5 text-red-500 hover:bg-red-100 dark:hover:bg-red-900/40 rounded"
                 title="Remove"
               >
                 <Trash2 size={13} />

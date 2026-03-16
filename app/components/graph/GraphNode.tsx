@@ -20,7 +20,7 @@ export default function GraphNode({ person, x, y, onEdit }: GraphNodeProps) {
   const years = yParts.join('  ');
 
   return (
-    <g style={{ filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.12))' }}>
+    <g style={{ filter: `drop-shadow(0 2px 6px var(--node-shadow))` }}>
       <defs>
         <clipPath id={`cp-${person.id}`}>
           <rect
@@ -38,14 +38,14 @@ export default function GraphNode({ person, x, y, onEdit }: GraphNodeProps) {
           y={y - NODE_H / 2}
           width={NODE_W}
           height={NODE_H}
-          fill="white"
+          style={{ fill: 'var(--node-bg)' }}
         />
         <rect
           x={x - NODE_W / 2}
           y={y - NODE_H / 2}
           width={NODE_W}
           height={HEADER_H}
-          fill="#3B82F6"
+          style={{ fill: 'var(--node-header)' }}
         />
       </g>
       <rect
@@ -55,7 +55,7 @@ export default function GraphNode({ person, x, y, onEdit }: GraphNodeProps) {
         height={NODE_H}
         rx={RADIUS}
         fill="none"
-        stroke="#BFDBFE"
+        style={{ stroke: 'var(--node-border)' }}
         strokeWidth="1.5"
       />
       <text
@@ -64,8 +64,7 @@ export default function GraphNode({ person, x, y, onEdit }: GraphNodeProps) {
         textAnchor="middle"
         fontSize="13"
         fontWeight="700"
-        fill="white"
-        style={{ pointerEvents: 'none' }}
+        style={{ fill: 'var(--node-name)', pointerEvents: 'none' }}
       >
         {person.name.length > 22 ? person.name.slice(0, 21) + '\u2026' : person.name}
       </text>
@@ -75,8 +74,7 @@ export default function GraphNode({ person, x, y, onEdit }: GraphNodeProps) {
           y={y + 14}
           textAnchor="middle"
           fontSize="11"
-          fill="#6B7280"
-          style={{ pointerEvents: 'none' }}
+          style={{ fill: 'var(--node-years)', pointerEvents: 'none' }}
         >
           {years}
         </text>
@@ -86,8 +84,7 @@ export default function GraphNode({ person, x, y, onEdit }: GraphNodeProps) {
           cx={x + NODE_W / 2 - 16}
           cy={y + NODE_H / 2 - 16}
           r="12"
-          fill="#EFF6FF"
-          stroke="#93C5FD"
+          style={{ fill: 'var(--node-edit-bg)', stroke: 'var(--node-edit-border)' }}
           strokeWidth="1.5"
         />
         <text
@@ -95,9 +92,8 @@ export default function GraphNode({ person, x, y, onEdit }: GraphNodeProps) {
           y={y + NODE_H / 2 - 11}
           textAnchor="middle"
           fontSize="13"
-          fill="#3B82F6"
           fontWeight="600"
-          style={{ pointerEvents: 'none' }}
+          style={{ fill: 'var(--node-edit-icon)', pointerEvents: 'none' }}
         >
           &#x270E;
         </text>

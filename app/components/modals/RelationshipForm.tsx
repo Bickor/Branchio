@@ -37,17 +37,17 @@ export default function RelationshipForm({
   };
 
   return (
-    <div className="border-t border-gray-100 pt-4">
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">
+    <div className="border-t border-gray-100 dark:border-gray-700 pt-4">
+      <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-3">
         {isEditing ? 'Edit relationship' : 'Add relationship'}
       </p>
       <div className="space-y-3">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Type</label>
           <select
             value={toKey(form)}
             onChange={e => handleTypeChange(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
             {DIRECTED_REL_CHOICES.map(choice => (
               <option key={choice.key} value={choice.key}>
@@ -57,13 +57,13 @@ export default function RelationshipForm({
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
             {targetLabel}
           </label>
           <select
             value={form.personBId}
             onChange={e => onChange({ ...form, personBId: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
             <option value="">&mdash; select a person &mdash;</option>
             {availablePeople.map(p => (
@@ -74,7 +74,7 @@ export default function RelationshipForm({
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
             Year (optional)
           </label>
           <input
@@ -82,18 +82,18 @@ export default function RelationshipForm({
             value={form.year}
             placeholder="e.g. 1985"
             onChange={e => onChange({ ...form, year: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
             Notes (optional)
           </label>
           <textarea
             value={form.notes}
             rows={2}
             onChange={e => onChange({ ...form, notes: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             placeholder="Any additional context..."
           />
         </div>
@@ -108,7 +108,7 @@ export default function RelationshipForm({
           {isEditing && onCancelEdit && (
             <button
               onClick={onCancelEdit}
-              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition text-sm"
+              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition text-sm"
             >
               Cancel
             </button>

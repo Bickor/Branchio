@@ -7,7 +7,7 @@ const LEGEND_TYPES: EdgeType[] = ['parent', 'adopted', 'married', 'divorced', 'p
 
 export default function GraphLegend() {
   return (
-    <div className="mt-4 flex flex-wrap gap-4 text-sm text-gray-600">
+    <div className="mt-4 flex flex-wrap gap-4 text-sm text-gray-600 dark:text-gray-300">
       {LEGEND_TYPES.map(type => {
         const meta = REL_META[type];
         return (

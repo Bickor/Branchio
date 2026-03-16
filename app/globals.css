@@ -1,8 +1,43 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --background: #ffffff;
+    --foreground: #171717;
+
+    /* Graph node colors */
+    --node-bg: #ffffff;
+    --node-header: #3B82F6;
+    --node-border: #BFDBFE;
+    --node-name: #ffffff;
+    --node-years: #6B7280;
+    --node-edit-bg: #EFF6FF;
+    --node-edit-border: #93C5FD;
+    --node-edit-icon: #3B82F6;
+    --node-shadow: rgba(0, 0, 0, 0.12);
+
+    /* Graph grid */
+    --grid-dot: #E5E7EB;
+  }
+
+  .dark {
+    --background: #0f1117;
+    --foreground: #e4e4e7;
+
+    --node-bg: #1e2030;
+    --node-header: #2563EB;
+    --node-border: #334155;
+    --node-name: #f0f0f0;
+    --node-years: #9CA3AF;
+    --node-edit-bg: #1e293b;
+    --node-edit-border: #475569;
+    --node-edit-icon: #60A5FA;
+    --node-shadow: rgba(0, 0, 0, 0.4);
+
+    --grid-dot: #2a2d3a;
+  }
 }
 
 @theme inline {
@@ -10,13 +45,6 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {

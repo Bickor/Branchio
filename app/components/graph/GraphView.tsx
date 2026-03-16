@@ -87,7 +87,7 @@ export default function GraphView({ people, relationships, onEditPerson }: Graph
               height="40"
               patternUnits="userSpaceOnUse"
             >
-              <circle cx="20" cy="20" r="0.8" fill="#E5E7EB" />
+              <circle cx="20" cy="20" r="0.8" style={{ fill: 'var(--grid-dot)' }} />
             </pattern>
           </defs>
           <rect
@@ -149,35 +149,35 @@ export default function GraphView({ people, relationships, onEditPerson }: Graph
       </div>
 
       {/* Controls overlay */}
-      <div className="absolute bottom-3 right-3 flex flex-col gap-1 bg-white/80 backdrop-blur-sm rounded-lg shadow-md border border-gray-200 p-1">
+      <div className="absolute bottom-3 right-3 flex flex-col gap-1 bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm rounded-lg shadow-md border border-gray-200 dark:border-gray-700 p-1">
         <button
           onClick={handleFitToView}
-          className="p-2 text-gray-600 hover:bg-gray-100 hover:text-blue-600 rounded transition"
+          className="p-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-blue-600 dark:hover:text-blue-400 rounded transition"
           title="Fit to view"
         >
           <Maximize2 size={16} />
         </button>
         <button
           onClick={handleResetView}
-          className="p-2 text-gray-600 hover:bg-gray-100 hover:text-blue-600 rounded transition"
+          className="p-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-blue-600 dark:hover:text-blue-400 rounded transition"
           title="Reset zoom (100%)"
         >
           <RotateCcw size={16} />
         </button>
-        <div className="border-t border-gray-200 my-0.5" />
+        <div className="border-t border-gray-200 dark:border-gray-700 my-0.5" />
         <button
           onClick={zoomIn}
-          className="p-2 text-gray-600 hover:bg-gray-100 hover:text-blue-600 rounded transition"
+          className="p-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-blue-600 dark:hover:text-blue-400 rounded transition"
           title="Zoom in"
         >
           <Plus size={16} />
         </button>
-        <div className="text-center text-xs text-gray-500 font-medium py-0.5 select-none">
+        <div className="text-center text-xs text-gray-500 dark:text-gray-400 font-medium py-0.5 select-none">
           {zoomPercent}%
         </div>
         <button
           onClick={zoomOut}
-          className="p-2 text-gray-600 hover:bg-gray-100 hover:text-blue-600 rounded transition"
+          className="p-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-blue-600 dark:hover:text-blue-400 rounded transition"
           title="Zoom out"
         >
           <Minus size={16} />
@@ -185,7 +185,7 @@ export default function GraphView({ people, relationships, onEditPerson }: Graph
       </div>
 
       {/* Legend - overlaid at bottom-left */}
-      <div className="absolute bottom-3 left-3 bg-white/80 backdrop-blur-sm rounded-lg shadow-md border border-gray-200 px-3 py-2">
+      <div className="absolute bottom-3 left-3 bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm rounded-lg shadow-md border border-gray-200 dark:border-gray-700 px-3 py-2">
         <GraphLegend />
       </div>
     </div>

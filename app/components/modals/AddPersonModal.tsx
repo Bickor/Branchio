@@ -88,14 +88,14 @@ export default function AddPersonModal({
                 </button>
                 <button
                   onClick={onClose}
-                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                  className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition"
                 >
                   Cancel
                 </button>
               </>
             ) : (
               <>
-                <div className="flex-1 flex items-center gap-2 text-sm text-green-600 font-medium">
+                <div className="flex-1 flex items-center gap-2 text-sm text-green-600 dark:text-green-400 font-medium">
                   <span className="w-2 h-2 rounded-full bg-green-500 inline-block" />{' '}
                   Saved
                 </div>
@@ -107,7 +107,7 @@ export default function AddPersonModal({
                 </button>
                 <button
                   onClick={onClose}
-                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition text-sm"
+                  className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition text-sm"
                 >
                   Done
                 </button>
@@ -137,7 +137,7 @@ export default function AddPersonModal({
           <div className="flex justify-end">
             <button
               onClick={onClose}
-              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition text-sm"
+              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition text-sm"
             >
               Done
             </button>

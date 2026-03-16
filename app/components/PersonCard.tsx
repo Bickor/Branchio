@@ -25,18 +25,18 @@ export default function PersonCard({
   return (
     <div className="mb-4">
       <div
-        className="bg-white rounded-lg shadow-md p-4 border-l-4 border-blue-500"
+        className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 border-l-4 border-blue-500"
         style={{ marginLeft: `${level * 40}px` }}
       >
         <div className="flex justify-between items-start">
           <div className="flex-1">
-            <h3 className="text-lg font-semibold text-gray-800">{person.name}</h3>
-            <p className="text-sm text-gray-600">
+            <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">{person.name}</h3>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
               {person.birthYear && `b. ${person.birthYear}`}
               {person.deathYear && ` - d. ${person.deathYear}`}
             </p>
             {person.notes && (
-              <p className="text-sm text-gray-500 mt-1">{person.notes}</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{person.notes}</p>
             )}
             {rels.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1">
@@ -64,7 +64,7 @@ export default function PersonCard({
           </div>
           <button
             onClick={() => onEdit(person)}
-            className="ml-2 p-2 text-blue-600 hover:bg-blue-50 rounded shrink-0"
+            className="ml-2 p-2 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded shrink-0"
             title="Edit"
           >
             <Edit2 size={16} />
